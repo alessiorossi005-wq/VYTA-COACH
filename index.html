@@ -18,6 +18,7 @@ const disciplines=[]
 10 Triathlon triathlon.org E transizioni nuoto, bici e corsa|Sprint|Standard|Media distanza|Lunga distanza
 33 Calcio fifa.com S controllo e passaggio|Portiere|Difesa|Centrocampo|Attacco
 49 Tennis itftennis.com R diritto e rovescio|Singolare|Doppio
+71 Pattinaggio worldskate.org E equilibrio e spinta|Fondo|Velocità|Tecnica di curva
 70 Fitness_funzionale functionalfitness.sport F schemi motori|Individuale|Squadra`.split('\n').forEach(line=>{
  const [head,...events]=line.split('|'),[id,name,domain,kind,...focus]=head.split(' ')
  disciplines[+id]={name:name.replaceAll('_',' '),domain,kind,focus:focus.join(' '),events}
@@ -237,6 +238,7 @@ function adoptWatch(){
  let b=z[i]||(i===8?z[0]:null)||z.general
  if(Array.isArray(b)&&b.length===6&&b.every((v,n)=>Number.isInteger(v)&&v>=25&&v<=250&&(!n||v>b[n-1]))){pulse[i]=b;zoneSources[i]=source}
  })
+ for(const [id,b] of Object.entries(manualZones||{}))if(Array.isArray(b)&&b.length===6){pulse[id]=b;zoneSources[id]='Personali'}
  if(health&&followWatch)Object.assign(health,wearableProfile())
 }
 function watchBase(){
@@ -703,7 +705,7 @@ return '<section>'+row('<h2>'+esc(h.eventName||s.goal)+'</h2>',btn('Scheda','she
 
 let metric='Passi',chat=[],personalAI=false,chatBusy=false
 function garminHome(){return ''}
-function plannerButton(){return '<section><h2>Programma settimanale</h2>'+btn('Atleti e programmi','openPlanner()','primary wide')+'</section>'}
+function plannerButton(){return '<section><h2>Programma su 12 settimane</h2><p>Con o senza gara, con zone personali e registro dei risultati.</p>'+btn('Atleti e programmi','openPlanner()','primary wide')+'</section>'}
 function openPlanner(){location.href='./coach.html'}
 
 
@@ -1234,6 +1236,11 @@ function technical(a,m){
  focus='Calcio · '+esc(ev)
  task=({Portiere:'5 prese basse e 5 rilanci rasoterra con un compagno',Difesa:'5 ricezioni orientate a destra e 5 a sinistra con passaggio in uscita',Centrocampo:'Controllo orientato e passaggio a due tocchi tra tre coni, 5 per piede',Attacco:'5 smarcamenti brevi con ricezione e tiro di precisione per piede'})[ev]||'Passaggio e controllo a due tocchi'
  task+='. Ripeti la sequenza';rest='cammino con palla';cool='3 min di cammino e 2 min di mobilità di anche e caviglie.';break
+ case 71:{
+  const rep=hard?3:2,n=Math.floor(t/(rep+1)),spare=t-n*(rep+1)
+  const cue=ev==='Tecnica di curva'?'Esegui curve ampie alternando i lati su pista libera':ev==='Velocità'?'Aumenta gradualmente la frequenza senza sprintare':'Alterna spinta laterale e scivolamento lungo'
+  return blocks(m,'Scivolamento facile e trasferimenti di peso','Pattinaggio · '+esc(ev),n+' × ('+rep+' min · '+cue+' + 1 min scivolamento facile)'+(spare?' · '+spare+' min facili finali':''),'Rallenta progressivamente su un tratto piano.')
+ }
  case 70:
  warm='2 min di marcia, 1 min di circonduzioni delle spalle e 2 min di squat parziali.'
  focus='Circuito · '+(alt?'stabilità':'coordinazione')
@@ -1249,6 +1256,7 @@ function technical(a,m){
 }
 function sessionInfo(i){
  let a=s.sessions?.[i],m=s.mins[i]
+ if(a?.localSteps&&a.i===s.plan[i]&&a.minutes===m)return '<details class=pick><summary>'+esc(a.mode)+' · '+m+' min</summary>'+a.localSteps.map((v,k)=>'<h4>'+['Riscaldamento','Parte centrale','Defaticamento'][k]+'</h4><p style="white-space:pre-line">'+esc(v)+'</p>').join('')+'</details>'
  if(!a&&[0,8].includes(s.plan[i])&&m>=15)return '<p>Uscita manuale · senza scheda di gara</p>'+btn('Apri programma','go(1)')
  if(!a||s.plan[i]!==a.i||(!disciplines[a.i]&&!a.ai))return ''
  if(m<15)return '<p>Sotto i 15 minuti la scheda è sospesa.</p>'
@@ -1297,8 +1305,19 @@ function wizard(title,body,submit,label){
  let b=m.querySelector('form').lastElementChild;b.textContent=label;m.scrollTop=0
 }
 function pickSports(){
- wizard('Scegli gli sport','<small>02 / 03 · PROFILO SPORTIVO</small><p>Il primo sport è la priorità. Aggiungine altri per alternarli nella settimana.</p><div id=picks></div><input class=wide type=search placeholder="Cerca tra 10 sport" id=findSport oninput="sportList()"><div class=wrap id=matches style="max-height:210px;overflow:auto;margin:14px 0"></div><p id=warning role=alert></p>',()=>{
+ wizard('Scegli gli sport','<small>02 / 03 · PROFILO SPORTIVO</small><p>Il primo sport è la priorità. Aggiungine altri per alternarli nella settimana.</p><div id=picks></div><input class=wide type=search placeholder="Cerca tra 11 sport" id=findSport oninput="sportList()"><div class=wrap id=matches style="max-height:210px;overflow:auto;margin:14px 0"></div><p id=warning role=alert></p>',()=>{
  if(!trainingDraft.length){$('warning').textContent='Seleziona almeno uno sport.';return false}
+ for(const a of trainingDraft){
+  const field=$('zones'+a.i)
+  if(!field)continue
+  const b=field.value.trim()?field.value.trim().split(/[,;\s]+/).map(Number):[]
+  if(b.length&&(b.length!==6||!b.every((v,k)=>Number.isInteger(v)&&v>=25&&v<=250&&(!k||v>b[k-1])))){
+   $('warning').textContent='Per '+sports[a.i]+' servono sei valori bpm crescenti oppure un campo vuoto.';return false
+  }
+  if(b.length)manualZones[a.i]=b
+  else delete manualZones[a.i]
+ }
+ adoptWatch();saveAccount()
  scheduleForm();return false
  },'Scegli giorni e durata →')
  sportCards();sportList()
@@ -1318,14 +1337,14 @@ function sportCards(){
  return `<article class=pick><small>${j?'COMPLEMENTARE':'01 · PRINCIPALE'}</small><div class=row><h3>${x.name}</h3><button type=button onclick="trainingDraft.splice(${j},1);sportCards();sportList()">Rimuovi</button></div>
  <label>Specialità, distanza o ruolo<select class=wide required onchange="trainingDraft[${j}].event=this.value;sportCards()"><option value="">Scegli la tua prova</option>${x.events.map(t=>'<option '+(a.event===t?'selected':'')+'>'+t+'</option>').join('')}</select></label>
  ${a.i===1?'<label>Attrezzatura<select class=wide onchange="trainingDraft['+j+'].gear=this.selectedIndex">'+['Macchine','Manubri','Corpo libero'].map((g,k)=>'<option '+(k===(a.gear||0)?'selected':'')+'>'+g+'</option>').join('')+'</select></label><p>Da 1 a 3 sedute distanziate, total body. Da 4 sedute o in giorni consecutivi, alternanza parte alta e gambe.</p>':''}
+ ${a.i===1?'':'<label>Zone cardiache personali (facoltative)<input class=wide id=zones'+a.i+' placeholder="Es. 95,110,130,150,165,185" value="'+esc(a.zoneDraft??manualZones[a.i]?.join(',')??'').replaceAll('"','&quot;')+'" oninput="trainingDraft['+j+'].zoneDraft=this.value"></label><small>In bpm, inizio di Z1, Z2, Z3, Z4, Z5 e limite superiore di Z5.</small>'}
  <label>Dettaglio facoltativo<input class=wide maxlength=50 value="${esc(a.custom).replaceAll('"','&quot;')}" placeholder="Es. 75 km, tempo o ruolo" oninput="trainingDraft[${j}].custom=this.value"></label>
  <a target=_blank rel=noopener href="https://${x.domain}/">Riferimento · ${x.domain} ↗</a></article>`
  }).join('')
 }
 function scheduleForm(){
  trainingDraft.forEach(a=>{if(a.i===0)a.level=runningHistory()?1:0})
- wizard('Tempo disponibile','<small>03 / 03 · CALENDARIO</small>'+halfFields()+'<label>Data gara<input id=raceEnd class=wide type=date min="'+isoDay(todayIndex+1)+'" value="'+(health?.eventDate||season?.cfg.end||'')+'"></label><p>Con una data, gli orari si ripetono fino alla gara. Data e programma restano nel browser. Un nuovo programma sostituisce il precedente.</p><p>'+trainingDraft.map(a=>sports[a.i]+' · '+a.event).join('<br>')+'</p><button type=button onclick="pickSports()">← Modifica sport</button><p>Minuti massimi per giorno. Lascia 0 per il riposo. Una seduta al giorno, almeno un giorno libero.</p>'+days.map((day,i)=>'<div class="row item"><strong>'+day+' '+date(i).getDate()+'</strong>'+('<input aria-label="Minuti '+day+'" style="width:82px" type=number min=0 max=120 required value="'+availability[i]+'" id=slot'+i+' oninput="availability['+i+']=+this.value"><input aria-label="Ora '+day+'" style="width:115px" type=time required id=hour'+i+' value="'+s.times[i]+'">')+'</div>').join('')+'<p>Il programma sostituisce le sedute non completate della settimana visualizzata e aggiorna le stime del menu. Preferenze sportive salvate nel browser.</p><p id=warn role=alert></p>',()=>{
- if(trainingDraft.some(isHalf)&&!$('raceEnd').value){$('warn').textContent='Inserisci la data della mezza maratona.';return false}
+ wizard('Tempo disponibile','<small>03 / 03 · CALENDARIO</small>'+halfFields()+'<label>Data gara (facoltativa)<input id=raceEnd class=wide type=date min="'+isoDay(todayIndex+1)+'" value="'+(health?.eventDate||season?.cfg.end||'')+'"></label><p>Senza data crei la settimana corrente, anche per la mezza. Con una data, gli orari si ripetono fino alla gara. Data e programma restano nel browser. Un nuovo programma sostituisce il precedente.</p><p>'+trainingDraft.map(a=>sports[a.i]+' · '+a.event).join('<br>')+'</p><button type=button onclick="pickSports()">← Modifica sport</button><p>Minuti massimi per giorno. Lascia 0 per il riposo. Una seduta al giorno, almeno un giorno libero.</p>'+days.map((day,i)=>'<div class="row item"><strong>'+day+' '+date(i).getDate()+'</strong>'+('<input aria-label="Minuti '+day+'" style="width:82px" type=number min=0 max=120 required value="'+availability[i]+'" id=slot'+i+' oninput="availability['+i+']=+this.value"><input aria-label="Ora '+day+'" style="width:115px" type=time required id=hour'+i+' value="'+s.times[i]+'">')+'</div>').join('')+'<p>Il programma sostituisce le sedute non completate della settimana visualizzata e aggiorna le stime del menu. Preferenze sportive salvate nel browser.</p><p id=warn role=alert></p>',()=>{
  if($('raceEnd').value)return createSeason()
  const plan=makePlan(trainingDraft,availability.map((v,i)=>s.done[i]?0:v),autoMinutes())
  if(typeof plan==='string'){$('warn').textContent=plan;return false}
@@ -1350,8 +1369,8 @@ function makePlan(choices,slots,usual){
  for(let [j,i] of order.entries()){
  let a=choices[j<choices.length?j:(j-choices.length)%choices.length],x=disciplines[a.i]
  let count=counts[a.i]||0;counts[a.i]=count+1
- let left=order.length-j,until=health.eventDate?(Date.parse(health.eventDate)-Date.parse(isoDay(i)))/86400000:Infinity
- let light=until>=0&&until<=6||slots[i-1]>0||s.done[i-1]
+ let left=order.length-j
+ let light=slots[i-1]>0||s.done[i-1]
  let minutes=Math.min(slots[i],[25,60,120][a.level],Math.min(budget-15*(left-1),Math.floor(budget*slots[i]/order.slice(j).reduce((sum,k)=>sum+slots[k],0))),light?30:120)
  budget-=minutes
  let long=/maratona|lung|fondo|1500 m stile|endurance|10 km|20 km|marathon/i.test(a.event)
@@ -1585,15 +1604,15 @@ bootAthlete()
     (plan.sport === 'ciclismo' ? 'bici' : plan.sport))
   if (index < 0) return alert('Sport assente nel calendario. Il piano resta nel pannello Atleti.')
   const entries = plan.workouts.map(x => ({
-    i: days.findIndex((_,i) => isoDay(i) === x.day), minutes:x.minutes
+    i: days.findIndex((_,i) => isoDay(i) === x.day), minutes:x.minutes, steps:x.steps, kind:x.kind
   })).filter(x => x.i >= 0 && !s.done[x.i] && Number.isInteger(x.minutes) && x.minutes > 0 && x.minutes <= 240)
   if (!entries.length) return alert('Nessuna seduta da importare.')
-  if (!confirm('Sostituire sport e durata in '+entries.length+' giorni del calendario personale con il piano di '+plan.name+'? Le sedute completate restano invariate.')) return
+  if (!confirm('Importare le schede in '+entries.length+' giorni del calendario personale con il piano di '+plan.name+'? Le sedute completate restano invariate.')) return
   const previous = d
   for (const x of entries) {
     d=x.i
     setSport(index,x.minutes)
-    if(s.sessions)s.sessions[d]=null
+    s.sessions??=[];s.sessions[d]=x.steps?{i:index,minutes:x.minutes,mode:x.kind,event:x.kind,level:0,localSteps:x.steps}:null
     s.effort[d]=1
   }
   d=previous
