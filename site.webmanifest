@@ -1,0 +1,15 @@
+{
+  "name": "VYTA COACH",
+  "short_name": "VYTA COACH",
+  "description": "Allenati. Nutriti. Vivi.",
+  "lang": "it",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5f6f1",
+  "theme_color": "#103f33",
+  "icons": [
+    {"src":"./vyta-192.png","sizes":"192x192","type":"image/png"},
+    {"src":"./vyta-512.png","sizes":"512x512","type":"image/png"}
+  ]
+}
